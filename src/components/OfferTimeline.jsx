@@ -63,7 +63,9 @@ async function firstSpendDay(o, apiKey) {
 }
 
 export default function OfferTimeline() {
-  const { offers, apiKey } = useAppConfig()
+  const { offers: allOffers, apiKey } = useAppConfig()
+  // Ofertas "Em teste" não entram na timeline
+  const offers = useMemo(() => allOffers.filter(o => o.status !== 'testing'), [allOffers])
   const { entries: manualEntries } = useManualEntries()
   const [firstSpend, setFirstSpend] = useState(loadCache)   // { [offerId]: { sig, date } }
   const [loading, setLoading] = useState(false)
@@ -113,7 +115,7 @@ export default function OfferTimeline() {
       if (e.date && (!firstManual[k] || e.date < firstManual[k])) firstManual[k] = e.date
     })
 
-    const registered = new Set(offers.map(o => norm(o.name)))
+    const registered = new Set(allOffers.map(o => norm(o.name)))
     const extras = EXTRA_OFFERS
       .filter(e => !registered.has(norm(e.name)))
       .map(e => ({ o: { id: e.id, name: e.name }, date: e.date, source: '1º gasto na planilha geral (não cadastrada no dash)', sure: true }))
@@ -131,7 +133,7 @@ export default function OfferTimeline() {
       if (o.createdAt) return { o, date: ymd(new Date(o.createdAt)), source: 'data de cadastro (sem gasto na Meta)', sure: true }
       return { o, date: null, source: 'sem data', sure: false }
     })]
-  }, [offers, firstSpend, manualEntries])
+  }, [offers, allOffers, firstSpend, manualEntries])
 
   // Agrupa mês a mês, da 1ª oferta até hoje (mais recente em cima); sem nenhuma data vai pro fim
   const { months, noDate } = useMemo(() => {
