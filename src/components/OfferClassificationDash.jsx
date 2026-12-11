@@ -79,7 +79,9 @@ function DistributionChart({ data }) {
 }
 
 export default function OfferClassificationDash() {
-  const { offers: allOffers } = useAppConfig()
+  const { offers: configOffers } = useAppConfig()
+  // Ofertas "Em teste" não entram no agregado
+  const allOffers = useMemo(() => configOffers.filter(o => o.status !== 'testing'), [configOffers])
   const [tipoFilter, setTipoFilter] = useState('all')
   const [period, setPeriod] = useState('total')
 
