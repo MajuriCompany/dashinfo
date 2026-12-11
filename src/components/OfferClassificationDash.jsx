@@ -15,7 +15,13 @@ const PERIODS = [
   { key: 'd90',   label: 'Últ. 90d',  days: 90 },
   { key: 'd180',  label: 'Últ. 180d', days: 180 },
   { key: 'total', label: 'Período total' },
+  { key: 'custom', label: 'Personalizado' },
 ]
+
+// YYYY-MM-DD no fuso local
+function ymdLocal(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 function periodStart(key) {
   const p = PERIODS.find(x => x.key === key)
@@ -84,8 +90,18 @@ export default function OfferClassificationDash() {
   const allOffers = useMemo(() => configOffers.filter(o => o.status !== 'testing'), [configOffers])
   const [tipoFilter, setTipoFilter] = useState('all')
   const [period, setPeriod] = useState('total')
+  const [customFrom, setCustomFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 29); return ymdLocal(d) })
+  const [customTo,   setCustomTo]   = useState(() => ymdLocal(new Date()))
 
-  const start = useMemo(() => periodStart(period), [period])
+  // Datas personalizadas: de 00:00 do "De" até 23:59 do "Até"
+  const start = useMemo(() => {
+    if (period !== 'custom') return periodStart(period)
+    return customFrom ? new Date(customFrom + 'T00:00:00') : new Date(0)
+  }, [period, customFrom])
+  const end = useMemo(
+    () => (period === 'custom' && customTo ? new Date(customTo + 'T23:59:59.999') : null),
+    [period, customTo]
+  )
   const semData = useMemo(() => allOffers.filter(o => !offerCreatedAt(o)).length, [allOffers])
 
   // Só as ofertas criadas no período (sem data ficam fora dos filtros de dias)
@@ -93,9 +109,9 @@ export default function OfferClassificationDash() {
     if (!start) return allOffers
     return allOffers.filter(o => {
       const d = offerCreatedAt(o)
-      return d ? d >= start : false
+      return d ? d >= start && (!end || d <= end) : false
     })
-  }, [allOffers, start])
+  }, [allOffers, start, end])
 
   const semTipo      = offers.filter(o => !o.tipo).length
   const semResultado = offers.filter(o => !o.resultado).length
@@ -141,6 +157,18 @@ export default function OfferClassificationDash() {
                 {p.label}
               </button>
             ))}
+            {period === 'custom' && (
+              <div className="flex items-center gap-1.5 text-xs text-gray-500 ml-1">
+                <span>De</span>
+                <input type="date" value={customFrom} max={customTo || undefined}
+                  onChange={e => setCustomFrom(e.target.value)}
+                  className="border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                <span>até</span>
+                <input type="date" value={customTo} min={customFrom || undefined}
+                  onChange={e => setCustomTo(e.target.value)}
+                  className="border border-gray-200 rounded-lg px-2 py-1 text-xs text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+              </div>
+            )}
           </div>
         </div>
         {(semTipo > 0 || semResultado > 0 || (start && semData > 0)) && (
