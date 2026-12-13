@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react'
 import { ChevronLeft, ChevronRight, X, ClipboardList, Plus, Pencil, Trash2, Check, Settings2, AlignLeft } from 'lucide-react'
-import { getISOWeek, getISOWeekYear, startOfISOWeek, addWeeks, addDays, format } from 'date-fns'
+import { getISOWeek, getISOWeekYear, startOfISOWeek, addWeeks, addDays, format, differenceInCalendarISOWeeks } from 'date-fns'
 import { useTaskData } from '../hooks/useTaskData'
 import OfferClassificationDash from '../components/OfferClassificationDash'
 import OfferTimeline from '../components/OfferTimeline'
@@ -65,18 +65,27 @@ function pillStyle(idx) {
 
 // ── Task modal ────────────────────────────────────────────────────────────────
 
-function TaskModal({ initial, taskTypes, onSave, onDelete, onClose }) {
-  const startSlot = initial?.startSlot ?? 0
+function TaskModal({ initial, initialDate, taskTypes, onSave, onDelete, onClose }) {
+  const [date,      setDate]      = useState(initialDate)
+  const [startSlot, setStartSlot] = useState(initial?.startSlot ?? 0)
   const [title,   setTitle]   = useState(initial?.title ?? '')
   const [typeId,  setTypeId]  = useState(initial?.type  ?? (taskTypes[0]?.id ?? ''))
-  const [endSlot, setEndSlot] = useState(initial?.endSlot ?? Math.min(startSlot + 2, TOTAL_SLOTS))
+  const [endSlot, setEndSlot] = useState(initial?.endSlot ?? Math.min((initial?.startSlot ?? 0) + 2, TOTAL_SLOTS))
   const [notes,   setNotes]   = useState(initial?.notes ?? '')
   const [showNotes, setShowNotes] = useState(!!initial?.notes?.trim())
   const minEnd = startSlot + 1
 
   function handleSave() {
     if (!title.trim()) return
-    onSave({ title: title.trim(), type: typeId, endSlot, notes: notes.trim() })
+    onSave({ title: title.trim(), type: typeId, startSlot, endSlot, notes: notes.trim(), date: date || initialDate })
+  }
+
+  // Mudar o início mantém a duração da tarefa
+  function changeStart(s) {
+    const dur = Math.max(1, endSlot - startSlot)
+    const newStart = clamp(0, TOTAL_SLOTS - 1, s)
+    setStartSlot(newStart)
+    setEndSlot(Math.min(newStart + dur, TOTAL_SLOTS))
   }
 
   return (
@@ -124,13 +133,29 @@ function TaskModal({ initial, taskTypes, onSave, onDelete, onClose }) {
           </div>
         </div>
         <div>
-          <label className="block text-xs text-gray-500 mb-1">Início: {slotToTime(startSlot)} — Término:</label>
-          <select value={endSlot} onChange={e => setEndSlot(Number(e.target.value))}
-            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
-            {Array.from({ length: TOTAL_SLOTS - minEnd + 1 }, (_, i) => minEnd + i).map(s => (
-              <option key={s} value={s}>{slotToTime(s)}</option>
-            ))}
-          </select>
+          <label className="block text-xs text-gray-500 mb-1">Dia</label>
+          <input type="date" value={date} onChange={e => setDate(e.target.value)}
+            className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Início</label>
+            <select value={startSlot} onChange={e => changeStart(Number(e.target.value))}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              {Array.from({ length: TOTAL_SLOTS }, (_, i) => i).map(s => (
+                <option key={s} value={s}>{slotToTime(s)}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-gray-500 mb-1">Término</label>
+            <select value={endSlot} onChange={e => setEndSlot(Number(e.target.value))}
+              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              {Array.from({ length: TOTAL_SLOTS - minEnd + 1 }, (_, i) => minEnd + i).map(s => (
+                <option key={s} value={s}>{slotToTime(s)}</option>
+              ))}
+            </select>
+          </div>
         </div>
         <div className="flex gap-2 pt-1">
           <button onClick={handleSave} disabled={!title.trim()}
@@ -661,10 +686,15 @@ export default function Tarefas() {
     document.addEventListener('mouseup', handleUp)
   }, [updateTask])
 
-  function handleSaveTask({ title, type, endSlot, notes }) {
+  function handleSaveTask({ title, type, startSlot, endSlot, notes, date }) {
     if (!modal) return
-    if (modal.task) { updateTask(modal.task.id, { title, type, endSlot, notes }) }
-    else            { addTask({ weekKey, dayIdx: modal.dayIdx, startSlot: modal.startSlot, endSlot, title, type, notes }) }
+    // Dia escolhido no modal → semana + dia da semana (Seg = 0)
+    const d = new Date(date + 'T12:00:00')
+    const place = { weekKey: getWeekKey(d), dayIdx: (d.getDay() + 6) % 7, startSlot, endSlot }
+    if (modal.task) { updateTask(modal.task.id, { title, type, notes, ...place }) }
+    else            { addTask({ ...place, title, type, notes }) }
+    // Foi pra outra semana: mostra a semana onde a tarefa ficou
+    if (place.weekKey !== weekKey) setWeekOffset(differenceInCalendarISOWeeks(d, today))
     setModal(null)
   }
 
@@ -791,6 +821,7 @@ export default function Tarefas() {
       {modal && (
         <TaskModal
           initial={modal.task ? { ...modal.task } : { startSlot: modal.startSlot, endSlot: Math.min(modal.startSlot + 2, TOTAL_SLOTS) }}
+          initialDate={format(addDays(weekStart, modal.dayIdx), 'yyyy-MM-dd')}
           taskTypes={taskTypes}
           onSave={handleSaveTask}
           onDelete={handleDeleteTask}
