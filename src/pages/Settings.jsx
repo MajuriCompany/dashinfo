@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { flushPending } from '../services/cloudSync'
 import { Plus, Edit2, Trash2, PauseCircle, PlayCircle, AlertTriangle, Save, RefreshCw, Upload, Download, Lock, Unlock, Check, X } from 'lucide-react'
 import { useAppConfig } from '../hooks/useAppConfig'
 import { useMonthlyGoals } from '../hooks/useMonthlyGoals'
@@ -73,7 +74,7 @@ export default function Settings() {
         if (data[k] != null) { localStorage.setItem(k, data[k]); count++ }
       })
       setImportStatus('ok')
-      setTimeout(() => window.location.reload(), 1200)
+      setTimeout(async () => { await flushPending(); window.location.reload() }, 1200)
     } catch {
       setImportStatus('error')
     }
