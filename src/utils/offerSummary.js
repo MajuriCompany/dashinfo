@@ -1,59 +1,60 @@
 import { calcMetrics } from './calculations'
 
 // ---------------------------------------------------------------------------
-// Resumo da oferta: um período contra o período logo antes dele, sem dia repetido
-// nos dois lados. As taxas saem do total do período (CPC = gasto ÷ cliques do período).
+// Resumo da oferta, sempre olhando dia por dia:
+//  - hoje contra ontem e hoje contra anteontem, um de cada vez (sem juntar dias)
+//  - hoje contra a média da semana (os 7 dias antes de hoje). Só aqui existe média.
+// Se hoje ainda não teve clique, o dia analisado é ontem.
 // ---------------------------------------------------------------------------
 
-// from/size: dias pra trás a partir de hoje. Ex.: 3 dias = ontem, anteontem e o dia antes.
-export const VIEWS = [
-  { key: 'hoje',  label: 'Hoje',   now: [0, 1], before: [1, 7] },
-  { key: 'ontem', label: 'Ontem',  now: [1, 1], before: [2, 7] },
-  { key: 'd3',    label: '3 dias', now: [1, 3], before: [4, 3] },
-  { key: 'd7',    label: '7 dias', now: [1, 7], before: [8, 7] },
-]
-
 // base/min: volume mínimo nos dois lados pra comparação valer. Abaixo disso, qualquer venda muda tudo.
-const METRICS = {
-  gasto_dia:     { name: 'Verba por dia',         fmt: 'brl',  neutral: true, up: 'a mais', down: 'a menos' },
-  vendas_dia:    { name: 'Vendas por dia',        fmt: 'num1', up: 'a mais', down: 'a menos' },
-  cpa:           { name: 'Custo por venda (CPA)', fmt: 'brl',  lowerBetter: true, base: 'vendas_front', min: 3,  up: 'mais caro', down: 'mais barato' },
-  roi:           { name: 'ROI',                   fmt: 'roi',  base: 'vendas_front', min: 3,  up: 'maior', down: 'menor' },
-  cpc:           { name: 'CPC',                   fmt: 'brl',  lowerBetter: true, base: 'clicks',    min: 30, up: 'mais caro', down: 'mais barato' },
-  cpc_ic:        { name: 'IC',                    fmt: 'pct',  base: 'clicks',    min: 50, up: 'maior', down: 'menor' },
-  cpi:           { name: 'CPI',                   fmt: 'brl',  lowerBetter: true, base: 'checkouts', min: 10, up: 'mais caro', down: 'mais barato' },
-  conv_checkout: { name: 'Conversão do checkout', fmt: 'pct',  base: 'checkouts', min: 10, up: 'maior', down: 'menor' },
+export const METRICS = {
+  gasto:         { name: 'Verba',                 fmt: 'brl', neutral: true, up: 'a mais', down: 'a menos' },
+  vendas_front:  { name: 'Vendas',                fmt: 'num', up: 'a mais', down: 'a menos' },
+  cpa:           { name: 'Custo por venda (CPA)', fmt: 'brl', lowerBetter: true, base: 'vendas_front', min: 3,  up: 'mais caro', down: 'mais barato' },
+  roi:           { name: 'ROI',                   fmt: 'roi', base: 'vendas_front', min: 3,  up: 'maior', down: 'menor' },
+  cpc:           { name: 'CPC',                   fmt: 'brl', lowerBetter: true, base: 'clicks',    min: 30, up: 'mais caro', down: 'mais barato' },
+  cpc_ic:        { name: 'IC',                    fmt: 'pct', base: 'clicks',    min: 50, up: 'maior', down: 'menor' },
+  cpi:           { name: 'CPI',                   fmt: 'brl', lowerBetter: true, base: 'checkouts', min: 10, up: 'mais caro', down: 'mais barato' },
+  conv_checkout: { name: 'Conversão do checkout', fmt: 'pct', base: 'checkouts', min: 10, up: 'maior', down: 'menor' },
 }
 
-const SAME   = 5  // até 5% de diferença conta como igual
-const MOVED  = 10 // verba e CPA só contam como "mudou" a partir de 10%
-const FEW    = 10 // menos vendas que isso num dos lados: avisa que pode ser acaso
+const SAME  = 5  // até 5% de diferença conta como igual
 
 const dayStart = (ref, back = 0) => new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - back)
+const side     = (delta, limit) => (delta >= limit ? 'up' : delta <= -limit ? 'down' : 'same')
+const change   = (value, before) => ((value - before) / before) * 100
 
-function windowOf(rows, [from, size], aliquota, now) {
+// Soma de `size` dias, terminando `from` dias atrás (0 = hoje)
+function windowOf(rows, from, size, aliquota, now) {
   const start = dayStart(now, from + size - 1), end = dayStart(now, from - 1)
   const slice = rows.filter(r => r.date >= start && r.date < end)
-  const m     = calcMetrics(slice, aliquota)
-  const days  = slice.filter(r => r.gasto > 0 || r.vendas > 0).length
   return {
-    ...m, days, start, last: dayStart(now, from),
-    gasto_dia:  days ? m.gasto / days : null,
-    vendas_dia: days ? m.vendas_front / days : null,
+    ...calcMetrics(slice, aliquota),
+    days: slice.filter(r => r.gasto > 0 || r.vendas > 0).length,
+    start, last: dayStart(now, from),
   }
 }
 
-function compareKey(key, a, b) {
+function compareOne(key, a, b) {
   const metric = METRICS[key]
   const item = { key, metric, value: a[key], before: b[key], state: 'ok' }
-  if (b.days === 0 || b[key] == null) return { ...item, state: 'nobase' }
+  if (b.days === 0 || !b[key]) return { ...item, state: 'nobase' }
   if (a[key] == null || (metric.base && (a[metric.base] < metric.min || b[metric.base] < metric.min))) return { ...item, state: 'few' }
-  if (b[key] === 0) return { ...item, state: 'nobase' }
-  const delta = ((a[key] - b[key]) / b[key]) * 100
+  const delta = change(a[key], b[key])
   if (Math.abs(delta) < SAME) return { ...item, delta, tone: 'same', word: 'igual' }
   const up = delta > 0
   return { ...item, delta, tone: metric.neutral ? 'neutral' : up === !metric.lowerBetter ? 'good' : 'bad', word: up ? metric.up : metric.down }
 }
+
+// partial: o dia ainda não fechou, então verba e vendas não se comparam com um dia inteiro
+function compareAll(a, b, partial) {
+  const items = Object.fromEntries(Object.keys(METRICS).map(k => [k, compareOne(k, a, b)]))
+  if (partial) for (const k of ['gasto', 'vendas_front']) items[k] = { ...items[k], state: 'partial' }
+  return items
+}
+
+const NAMES = ['Hoje', 'Ontem', 'Anteontem', '3 dias atrás']
 
 // CPA = CPC ÷ (IC × conversão). O log separa quanto cada etapa empurrou o CPA.
 function mainCause(a, b) {
@@ -67,44 +68,40 @@ function mainCause(a, b) {
   return top && top.v * up > 0 ? top.key : null
 }
 
-// Cruza a mudança da verba com a mudança do custo por venda
-function buildVerdict(a, b, items) {
-  const { gasto_dia: g, vendas_dia: v, cpa } = items
-  // Gastou e não vendeu nada, vindo de um período que vendia
-  if (g.state === 'ok' && a.gasto > 0 && a.vendas_front === 0 && b.vendas_front >= 3) {
-    return { kind: 'zero', gasto: g, vendas: v, tone: 'bad' }
+export function buildSummary(rows, aliquota, now = new Date()) {
+  const at    = Array.from({ length: 9 }, (_, back) => windowOf(rows, back, 1, aliquota, now))
+  const ref   = at[0].clicks > 0 ? 0 : 1
+  const today = ref === 0
+  const day   = at[ref]
+
+  // Os 3 dias lado a lado, cada um contra o dia anterior a ele
+  const cards = [0, 1, 2].map(i => ({ name: NAMES[i], day: at[i], items: compareAll(at[i], at[i + 1], i === 0) }))
+  // O dia analisado contra cada um dos 2 dias antes dele
+  const versus = [1, 2].map(i => ({ name: NAMES[ref + i], day: at[ref + i], items: compareAll(day, at[ref + i], today) }))
+
+  // A semana: 7 dias antes do dia analisado
+  const week = windowOf(rows, ref + 1, 7, aliquota, now)
+  const mean = { ...week, gasto: week.days ? week.gasto / week.days : null, vendas_front: week.days ? week.vendas_front / week.days : null }
+  const items = compareAll(day, week, today)
+  for (const k of ['gasto', 'vendas_front']) {
+    items[k] = { ...compareOne(k, day, mean), ...(today && { state: 'partial' }) }
   }
-  if (g.state !== 'ok' || cpa.state !== 'ok') return null
-  const side = d => (d >= MOVED ? 'up' : d <= -MOVED ? 'down' : 'same')
-  const kind = `${side(g.delta)}_${side(cpa.delta)}`
+  const { cpa } = items
+  const cause = cpa.state === 'ok' && cpa.tone !== 'same' ? items[mainCause(day, week)] || null : null
+
+  // Dia a dia: o que a verba fez e o que aconteceu com o custo por venda
+  const days = at.slice(0, 8).map((d, i) => {
+    const prev = at[i + 1]
+    if (i === 0 || !(d.gasto > 0 && prev.gasto > 0)) return { ...d, isToday: i === 0, verba: null }
+    const delta  = change(d.gasto, prev.gasto)
+    const result = d.cpa == null ? 'none' : prev.cpa == null ? 'back' : side(change(d.cpa, prev.cpa), SAME)
+    return { ...d, delta, verba: side(delta, SAME), result }
+  }).filter(d => !d.isToday || d.days > 0)
+  const raised = days.filter(d => d.verba === 'up')
+  const count  = (...r) => raised.filter(d => r.includes(d.result)).length
+
   return {
-    kind, gasto: g, vendas: v, cpa,
-    tone: { up: 'bad', down: 'good', same: 'same' }[side(cpa.delta)],
-    cause: side(cpa.delta) === 'same' ? null : items[mainCause(a, b)] || null,
-    few: Math.min(a.vendas_front, b.vendas_front) < FEW,
+    name: NAMES[ref], today, day, cards, versus, week, items, cause, days,
+    raised: { total: raised.length, worse: count('up', 'none'), better: count('down', 'back'), same: count('same') },
   }
-}
-
-export function buildSummary(rows, viewKey, aliquota, now = new Date()) {
-  const view = VIEWS.find(v => v.key === viewKey)
-  const a = windowOf(rows, view.now, aliquota, now)
-  const b = windowOf(rows, view.before, aliquota, now)
-  const partial = view.key === 'hoje' // dia pela metade: verba e vendas não se comparam com dia inteiro
-  const items = Object.fromEntries(Object.keys(METRICS).map(k => {
-    const item = compareKey(k, a, b)
-    return [k, partial && ['gasto_dia', 'vendas_dia'].includes(k) ? { ...item, state: 'partial' } : item]
-  }))
-  return { a, b, items, partial, verdict: partial ? null : buildVerdict(a, b, items) }
-}
-
-// Dia a dia, do mais recente pro mais antigo. change = verba contra o dia anterior.
-export function buildDays(rows, aliquota, now = new Date(), count = 7) {
-  const at = back => windowOf(rows, [back, 1], aliquota, now)
-  const all = Array.from({ length: count + 1 }, (_, i) => at(i + 1))
-  const days = all.slice(0, count).map((d, i) => {
-    const prev = all[i + 1]
-    return { ...d, change: d.gasto > 0 && prev.gasto > 0 ? ((d.gasto - prev.gasto) / prev.gasto) * 100 : null }
-  })
-  const today = at(0)
-  return today.days ? [{ ...today, isToday: true, change: null }, ...days] : days
 }

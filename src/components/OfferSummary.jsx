@@ -1,8 +1,6 @@
-import { useMemo, useState } from 'react'
-import { VIEWS, buildSummary, buildDays } from '../utils/offerSummary'
+import { useMemo } from 'react'
+import { buildSummary } from '../utils/offerSummary'
 import { fmt } from '../utils/formatters'
-
-const show = { ...fmt, num1: v => (v == null ? '—' : fmt.num(v, Number.isInteger(v) ? 0 : 1)) }
 
 const CHIP = {
   good:    'bg-green-50 text-green-700',
@@ -16,153 +14,230 @@ const BANNER = {
   same: 'bg-gray-50 border-gray-200 text-gray-800',
 }
 
-// verba_CPA → título
-const TITLES = {
-  zero:      'Gastou e não teve nenhuma venda',
-  up_up:     'Aumentou a verba e a venda ficou mais cara',
-  up_same:   'Aumentou a verba e o custo por venda segurou',
-  up_down:   'Aumentou a verba e a venda ficou mais barata',
-  down_up:   'Diminuiu a verba e mesmo assim a venda ficou mais cara',
-  down_same: 'Diminuiu a verba e o custo por venda ficou igual',
-  down_down: 'Diminuiu a verba e a venda ficou mais barata',
-  same_up:   'Verba parecida, mas a venda ficou mais cara',
-  same_same: 'Verba e custo por venda estáveis',
-  same_down: 'Verba parecida e a venda ficou mais barata',
+const VERBA  = { up: 'Aumentou a verba', down: 'Diminuiu a verba', same: 'Manteve a verba' }
+const RESULT = {
+  up:   ['venda mais cara', 'text-red-600'],
+  down: ['venda mais barata', 'text-green-700'],
+  same: ['mesmo custo por venda', 'text-gray-500'],
+  none: ['nenhuma venda', 'text-red-600'],
+  back: ['voltou a vender', 'text-green-700'],
 }
 
-const pct   = d => `${Math.abs(d).toFixed(0)}%`
-const short = d => fmt.date(d).slice(0, 5)
-const span  = w => (short(w.start) === short(w.last) ? short(w.last) : `${short(w.start)} a ${short(w.last)}`)
+const pct    = d => `${Math.abs(d).toFixed(0)}%`
+const short  = d => fmt.date(d).slice(0, 5)
+const sales  = n => `${fmt.num(n)} ${n === 1 ? 'venda' : 'vendas'}`
+const show   = (item, v) => (item.key === 'vendas_front' && v != null && !Number.isInteger(v) ? fmt.num(v, 1) : fmt[item.metric.fmt](v))
+const value  = item => show(item, item.value)
+const before = item => show(item, item.before)
 
-function moved(item) {
-  const f = show[item.metric.fmt]
-  const verb = item.tone === 'same' ? 'ficou igual' : `${item.delta > 0 ? 'subiu' : 'caiu'} ${pct(item.delta)}`
-  return `${verb} (${f(item.before)} → ${f(item.value)})`
-}
 
-function Verdict({ v }) {
+function Chip({ item, words }) {
+  if (item.state !== 'ok') return null
   return (
-    <div className={`rounded-lg border px-4 py-3 ${BANNER[v.tone]}`}>
-      <p className="text-sm font-bold">{TITLES[v.kind]}</p>
-      <p className="text-xs mt-1 leading-relaxed">
-        Verba por dia: {moved(v.gasto)}.
-        {v.vendas.state === 'ok' && <> Vendas por dia: {moved(v.vendas)}.</>}
-        {v.cpa && <> CPA: {moved(v.cpa)}.</>}
+    <span className={`inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap ${CHIP[item.tone]}`}>
+      {item.tone === 'same' ? 'igual' : `${item.delta > 0 ? '▲' : '▼'} ${pct(item.delta)}${words ? ` ${item.word}` : ''}`}
+    </span>
+  )
+}
+
+function DayCard({ name, day, items }) {
+  const today = name === 'Hoje'
+  return (
+    <div className={`rounded-lg border p-3 ${today ? 'border-blue-200 bg-blue-50/40' : 'border-gray-100'}`}>
+      <p className="text-xs text-gray-400">
+        <strong className="text-sm text-gray-800">{name}</strong> {short(day.start)}{today && ' · até agora'}
       </p>
-      {v.cause && (
-        <p className="text-xs mt-1 leading-relaxed">
-          <strong>O que mais pesou:</strong> {v.cause.metric.name} {moved(v.cause)}.
-        </p>
+      {day.days === 0 ? (
+        <p className="py-6 text-center text-xs text-gray-400">{today ? 'Ainda sem verba nem venda.' : 'Sem verba nem venda.'}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-2 mt-2 pb-2.5 border-b border-gray-100">
+            {['vendas_front', 'gasto'].map(k => (
+              <div key={k}>
+                <p className="text-[11px] text-gray-500">{items[k].metric.name}</p>
+                <p className="text-lg font-bold text-gray-800">{value(items[k])}</p>
+                <Chip item={items[k]} />
+              </div>
+            ))}
+          </div>
+          <div className="pt-1.5">
+            {['cpa', 'roi', 'cpc', 'cpc_ic', 'cpi', 'conv_checkout'].map(k => (
+              <div key={k} className="flex items-center gap-2 py-1 text-xs min-h-[1.75rem]">
+                <span className="flex-1 min-w-0 text-gray-500">{k === 'cpa' ? 'CPA' : items[k].metric.name}</span>
+                <span className="font-semibold text-gray-800 whitespace-nowrap">{value(items[k])}</span>
+                <span className="w-[3.4rem] shrink-0 text-right"><Chip item={items[k]} /></span>
+              </div>
+            ))}
+          </div>
+        </>
       )}
-      {v.few && <p className="text-[11px] mt-1 opacity-75">Teve pouca venda nesse período, então pode ser só oscilação.</p>}
     </div>
   )
 }
 
-function Tile({ item }) {
-  const f = show[item.metric.fmt]
-  const note = { few: 'pouco dado', nobase: 'sem período anterior', partial: 'até agora' }[item.state]
+// "79% mais barato", "igual"
+const Word = ({ item }) => (
+  <strong className={{ good: 'text-green-700', bad: 'text-red-600', same: 'text-gray-600' }[item.tone]}>
+    {item.tone === 'same' ? 'igual' : `${pct(item.delta)} ${item.word}`}
+  </strong>
+)
+
+// Uma linha por dia comparado: verba, vendas e custo por venda
+function VersusLine({ name, ref_, today, v }) {
+  if (v.day.days === 0) return <li><strong>{name} contra {ref_}:</strong> não teve verba nem venda {ref_} pra comparar.</li>
+  const { gasto, vendas_front: vendas, cpa } = v.items
+  return (
+    <li>
+      <strong>{name} contra {ref_}:</strong>{' '}
+      {today
+        ? <>gastou {value(gasto)} e fez {sales(vendas.value)} até agora; {ref_} foram {before(gasto)} e {sales(vendas.before)} no dia todo. </>
+        : <>verba {before(gasto)} → {value(gasto)}, vendas {vendas.before} → {vendas.value}. </>}
+      {cpa.state === 'ok'
+        ? <>Custo por venda <Word item={cpa} /> ({before(cpa)} → {value(cpa)}).</>
+        : cpa.value == null ? <>Nenhuma venda {today ? 'ainda' : 'no dia'}.</>
+        : <>Pouca venda pra comparar o custo por venda.</>}
+    </li>
+  )
+}
+
+function WeekTile({ item }) {
+  const perDay = ['gasto', 'vendas_front'].includes(item.key)
   return (
     <div className="rounded-lg border border-gray-100 px-3 py-2.5">
       <p className="text-[11px] text-gray-500 leading-tight">{item.metric.name}</p>
-      <p className="text-lg font-bold text-gray-800 mt-0.5">{f(item.value)}</p>
-      <span className={`inline-block mt-1 px-1.5 py-0.5 rounded text-[11px] font-semibold ${CHIP[note ? 'same' : item.tone]}`}>
-        {note || (item.tone === 'same' ? 'igual' : `${item.delta > 0 ? '▲' : '▼'} ${pct(item.delta)} ${item.word}`)}
-      </span>
-      {item.state !== 'nobase' && <p className="text-[11px] text-gray-400 mt-1">antes: {f(item.before)}</p>}
+      <p className="text-lg font-bold text-gray-800 mt-0.5">{value(item)}</p>
+      {item.state === 'ok' ? <Chip item={item} words /> : item.state !== 'nobase' && (
+        <span className="inline-block px-1.5 py-0.5 rounded text-[11px] font-semibold bg-gray-100 text-gray-500">{item.state === 'partial' ? 'até agora' : 'pouco dado'}</span>
+      )}
+      {item.before != null && <p className="text-[11px] text-gray-400 mt-1">média da semana: {before(item)}{perDay && ' por dia'}</p>}
     </div>
   )
 }
 
-function Tiles({ title, items }) {
-  return (
-    <div>
-      <p className="text-xs font-semibold text-gray-600 mb-2">{title}</p>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-        {items.map(i => <Tile key={i.key} item={i} />)}
-      </div>
-    </div>
-  )
-}
-
-function Days({ days }) {
-  const max = Math.max(...days.map(d => d.gasto), 1)
+function WeekDays({ days }) {
+  const max  = Math.max(...days.map(d => d.gasto), 1)
   const cols = 'grid grid-cols-[2.6rem_1fr_2.8rem_3.9rem_2.8rem] sm:grid-cols-[4rem_1fr_5rem_6rem_5rem] gap-2 items-center'
   return (
     <div>
-      <p className="text-xs font-semibold text-gray-600">Dia a dia: verba e resultado</p>
-      <p className="text-[11px] text-gray-400 mb-2">A porcentagem mostra quanto a verba mudou contra o dia anterior.</p>
       <div className={`${cols} text-[11px] text-gray-400 pb-1.5 border-b border-gray-100`}>
         <span>Dia</span><span>Verba</span>
         <span className="text-right">Vendas</span><span className="text-right">CPA</span><span className="text-right">ROI</span>
       </div>
       {days.map(d => (
-        <div key={+d.start} className={`${cols} py-2 text-xs border-b border-gray-50 last:border-0`}>
-          <span className="font-medium text-gray-600">{d.isToday ? 'Hoje' : short(d.start)}</span>
-          <div className="min-w-0">
-            <p className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className="font-semibold text-gray-800">{fmt.brl(d.gasto)}</span>
-              {d.change != null && Math.abs(d.change) >= 5 && (
-                <span className="text-[10px] font-semibold text-blue-600">{d.change > 0 ? '▲' : '▼'} {pct(d.change)}</span>
-              )}
-              {d.isToday && <span className="text-[10px] text-gray-400">até agora</span>}
-            </p>
-            <div className="h-1.5 mt-1 rounded-full bg-gray-100">
-              <div className={`h-full rounded-full ${d.isToday ? 'bg-blue-300' : 'bg-blue-500'}`} style={{ width: `${(d.gasto / max) * 100}%` }} />
+        <div key={+d.start} className="py-2 border-b border-gray-50 last:border-0">
+          <div className={`${cols} text-xs`}>
+            <span className="font-medium text-gray-600">{d.isToday ? 'Hoje' : short(d.start)}</span>
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="font-semibold text-gray-800">{fmt.brl(d.gasto)}</span>
+                {d.verba && d.verba !== 'same' && (
+                  <span className="text-[10px] font-semibold text-blue-600">{d.delta > 0 ? '▲' : '▼'} {pct(d.delta)}</span>
+                )}
+                {d.isToday && <span className="text-[10px] text-gray-400">até agora</span>}
+              </p>
+              <div className="h-1.5 mt-1 rounded-full bg-gray-100">
+                <div className={`h-full rounded-full ${d.isToday ? 'bg-blue-300' : 'bg-blue-500'}`} style={{ width: `${(d.gasto / max) * 100}%` }} />
+              </div>
             </div>
+            <span className="text-right font-semibold text-gray-800">{fmt.num(d.vendas_front)}</span>
+            <span className="text-right text-gray-700">{fmt.brl(d.cpa)}</span>
+            <span className={`text-right font-semibold ${d.gasto > 0 ? (d.roi >= 1 ? 'text-green-700' : 'text-red-600') : 'text-gray-400'}`}>{fmt.roi(d.roi)}</span>
           </div>
-          <span className="text-right font-semibold text-gray-800">{fmt.num(d.vendas_front)}</span>
-          <span className="text-right text-gray-700">{fmt.brl(d.cpa)}</span>
-          <span className={`text-right font-semibold ${d.gasto > 0 ? (d.roi >= 1 ? 'text-green-700' : 'text-red-600') : 'text-gray-400'}`}>{fmt.roi(d.roi)}</span>
+          {d.verba && (
+            <p className="mt-1 ml-[3.1rem] sm:ml-[4.5rem] text-[11px] text-gray-500">
+              {VERBA[d.verba]}: <span className={`font-semibold ${RESULT[d.result][1]}`}>{RESULT[d.result][0]}</span>
+            </p>
+          )}
         </div>
       ))}
     </div>
   )
 }
 
-// Não segue o filtro de período da tela: tem os próprios botões
+// Não segue o filtro de período da tela: é sempre hoje contra os dias de antes
 export default function OfferSummary({ rows, aliquota }) {
-  const [view, setView] = useState('d3')
-  const s    = useMemo(() => buildSummary(rows, view, aliquota), [rows, view, aliquota])
-  const days = useMemo(() => buildDays(rows, aliquota), [rows, aliquota])
-  const i    = s.items
+  const s = useMemo(() => buildSummary(rows, aliquota), [rows, aliquota])
+  const { name, today, day, week, items, cause, raised } = s
+  const { cpa } = items
+
+  if (day.days === 0 && week.days === 0) {
+    return (
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
+        <p className="text-sm font-semibold text-gray-700">Resumo da Oferta</p>
+        <p className="text-xs text-gray-400 mt-1">Sem verba nem venda na última semana.</p>
+      </div>
+    )
+  }
+
+  const parts = [
+    raised.worse  && `em ${raised.worse} a venda piorou`,
+    raised.better && `em ${raised.better} a venda melhorou`,
+    raised.same   && `em ${raised.same} ficou igual`,
+  ].filter(Boolean)
 
   return (
-    <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+    <>
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 space-y-3">
         <div>
-          <p className="text-sm font-semibold text-gray-700">Resumo da Oferta</p>
+          <p className="text-sm font-semibold text-gray-700">Hoje e os últimos 2 dias</p>
+          <p className="text-[11px] text-gray-400">Números de cada dia, sem média. As setas comparam com o dia anterior.</p>
+        </div>
+        {!today && <p className="text-xs text-gray-500">O gasto de hoje ainda não chegou, então a comparação é de ontem.</p>}
+        {day.days > 0 && (
+          <ul className="space-y-1.5 text-xs text-gray-700 leading-relaxed">
+            {s.versus.map(v => <VersusLine key={v.name} name={name} ref_={v.name.toLowerCase()} today={today} v={v} />)}
+          </ul>
+        )}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+          {s.cards.map(c => <DayCard key={c.name} {...c} />)}
+        </div>
+        {today && (
           <p className="text-[11px] text-gray-400">
-            {span(s.a)} comparado com {s.b.start < s.b.last && ['hoje', 'ontem'].includes(view) ? 'a média de ' : ''}{span(s.b)}
+            O gasto e os checkouts de hoje chegam com atraso, então CPA, ROI e conversão de hoje podem parecer melhores do que são.
           </p>
-        </div>
-        <div className="flex rounded-lg bg-gray-100 p-0.5">
-          {VIEWS.map(v => (
-            <button key={v.key} onClick={() => setView(v.key)}
-              className={`flex-1 sm:flex-none px-3 py-2 sm:py-1 rounded-md text-xs font-semibold transition-colors ${view === v.key ? 'bg-white text-blue-700 shadow-sm' : 'text-gray-500'}`}>
-              {v.label}
-            </button>
-          ))}
-        </div>
+        )}
       </div>
 
-      {s.a.days === 0 ? (
-        <p className="text-xs text-gray-400 py-4 text-center">Sem verba nem venda nesse período.</p>
-      ) : (
-        <>
-          {s.verdict && <Verdict v={s.verdict} />}
-          {s.partial && (
-            <p className="text-xs rounded-lg border border-amber-200 bg-amber-50 text-amber-900 px-4 py-2.5">
-              O dia ainda não fechou. A venda entra na hora, mas o gasto e os checkouts chegam com atraso, então CPA, ROI e conversão podem parecer melhores do que são.
-            </p>
-          )}
-          <Tiles title="Verba e resultado" items={[i.gasto_dia, i.vendas_dia, i.cpa, i.roi]} />
-          <Tiles title="Do clique até a venda" items={[i.cpc, i.cpc_ic, i.cpi, i.conv_checkout]} />
-        </>
-      )}
+      <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4 space-y-4">
+        <div>
+          <p className="text-sm font-semibold text-gray-700">{name} contra a média da semana</p>
+          <p className="text-[11px] text-gray-400">
+            Semana: {short(week.start)} a {short(week.last)}.
+            {week.days > 0 && ` Foram ${fmt.brl(week.gasto)} e ${sales(week.vendas_front)} em ${week.days} ${week.days === 1 ? 'dia' : 'dias'}.`}
+          </p>
+        </div>
 
-      {days.some(d => d.days > 0) && <Days days={days} />}
-      <p className="text-[11px] text-gray-400">Vendas contam só o produto principal (front).</p>
-    </div>
+        {week.days > 0 && day.days > 0 && (
+          <>
+            {cpa.state === 'ok' ? (
+              <div className={`rounded-lg border px-4 py-3 ${BANNER[cpa.tone]}`}>
+                <p className="text-sm font-bold">
+                  {name} a venda {today ? 'está' : 'ficou'} {cpa.tone === 'same' ? 'custando o mesmo que' : `${cpa.word.replace('caro', 'cara').replace('barato', 'barata')} que`} a média da semana
+                </p>
+                <p className="text-xs mt-1 leading-relaxed">
+                  Custo por venda: {value(cpa)}. Média da semana: {before(cpa)}{cpa.tone !== 'same' && ` (${pct(cpa.delta)} de diferença)`}.
+                </p>
+                {cause && <p className="text-xs mt-1 leading-relaxed"><strong>O que mais pesou:</strong> {cause.metric.name} em {value(cause)}, contra {before(cause)} na semana.</p>}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500">{day.vendas_front === 0 ? `${name} ${today ? 'ainda ' : ''}não teve venda.` : `${name} teve pouca venda pra comparar o custo com a semana.`}</p>
+            )}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              {Object.values(items).map(i => <WeekTile key={i.key} item={i} />)}
+            </div>
+          </>
+        )}
+
+        <div>
+          <p className="text-xs font-semibold text-gray-600">O que aconteceu em cada dia</p>
+          <p className="text-[11px] text-gray-400 mb-2">
+            Cada dia comparado com o dia anterior.{' '}
+            {raised.total > 0 && `Aumentou a verba em ${raised.total} ${raised.total === 1 ? 'dia' : 'dias'}: ${parts.join(', ')}.`}
+          </p>
+          <WeekDays days={s.days} />
+        </div>
+        <p className="text-[11px] text-gray-400">Vendas contam só o produto principal (front).</p>
+      </div>
+    </>
   )
 }
