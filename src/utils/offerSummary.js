@@ -74,10 +74,12 @@ export function buildSummary(rows, aliquota, now = new Date()) {
   const today = ref === 0
   const day   = at[ref]
 
-  // Os 3 dias lado a lado, cada um contra o dia anterior a ele
-  const cards = [0, 1, 2].map(i => ({ name: NAMES[i], day: at[i], items: compareAll(at[i], at[i + 1], i === 0) }))
   // O dia analisado contra cada um dos 2 dias antes dele
-  const versus = [1, 2].map(i => ({ name: NAMES[ref + i], day: at[ref + i], items: compareAll(day, at[ref + i], today) }))
+  const causeOf = (items, base) => (items.cpa.state === 'ok' && items.cpa.tone !== 'same' ? items[mainCause(day, base)] || null : null)
+  const versus = [1, 2].map(i => {
+    const items = compareAll(day, at[ref + i], today)
+    return { name: NAMES[ref + i].toLowerCase(), day: at[ref + i], items, cause: causeOf(items, at[ref + i]) }
+  })
 
   // A semana: 7 dias antes do dia analisado
   const week = windowOf(rows, ref + 1, 7, aliquota, now)
@@ -86,8 +88,6 @@ export function buildSummary(rows, aliquota, now = new Date()) {
   for (const k of ['gasto', 'vendas_front']) {
     items[k] = { ...compareOne(k, day, mean), ...(today && { state: 'partial' }) }
   }
-  const { cpa } = items
-  const cause = cpa.state === 'ok' && cpa.tone !== 'same' ? items[mainCause(day, week)] || null : null
 
   // Dia a dia: o que a verba fez e o que aconteceu com o custo por venda
   const days = at.slice(0, 8).map((d, i) => {
@@ -97,11 +97,16 @@ export function buildSummary(rows, aliquota, now = new Date()) {
     const result = d.cpa == null ? 'none' : prev.cpa == null ? 'back' : side(change(d.cpa, prev.cpa), SAME)
     return { ...d, delta, verba: side(delta, SAME), result }
   }).filter(d => !d.isToday || d.days > 0)
-  const raised = days.filter(d => d.verba === 'up')
-  const count  = (...r) => raised.filter(d => r.includes(d.result)).length
 
   return {
-    name: NAMES[ref], today, day, cards, versus, week, items, cause, days,
-    raised: { total: raised.length, worse: count('up', 'none'), better: count('down', 'back'), same: count('same') },
+    name: NAMES[ref], today, day, versus, week, items, cause: causeOf(items, week),
+    days, days3: days.filter(d => d.start >= at[ref + 2].start),
   }
+}
+
+// Nos dias em que a verba subiu, o que aconteceu com a venda
+export function countRaised(days) {
+  const raised = days.filter(d => d.verba === 'up')
+  const count  = (...r) => raised.filter(d => r.includes(d.result)).length
+  return { total: raised.length, worse: count('up', 'none'), better: count('down', 'back'), same: count('same') }
 }
