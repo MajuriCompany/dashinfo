@@ -44,11 +44,11 @@ export default function Debug() {
       <h2 className="text-lg font-bold text-gray-800">Debug — Dados Brutos</h2>
       <p className="text-sm text-gray-500">Mostra exatamente o que a API retorna, sem nenhum processamento.</p>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <select
           value={selected}
           onChange={e => setSelected(e.target.value)}
-          className="border rounded px-3 py-1.5 text-sm"
+          className="border rounded px-3 py-1.5 text-sm min-w-0 max-w-full"
         >
           {offers.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>

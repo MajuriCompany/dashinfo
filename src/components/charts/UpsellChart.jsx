@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, LabelList } from 'recharts'
 import { inRange } from '../../utils/dateUtils'
 import { fmt } from '../../utils/formatters'
+import { useIsMobile } from '../../hooks/useIsMobile'
 
 const COLORS = ['#6366f1','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#f97316','#84cc16']
 
@@ -21,6 +22,7 @@ const CustomTooltip = ({ active, payload, label }) => {
 }
 
 export default function UpsellChart({ productRows, range }) {
+  const mobile = useIsMobile()
   const data = useMemo(() => {
     if (!productRows?.length) return []
     const filtered = productRows.filter(r => inRange(r.date, range.start, range.end))
@@ -62,7 +64,7 @@ export default function UpsellChart({ productRows, range }) {
 
   return (
     <div className="bg-white rounded-xl border border-gray-100 shadow-sm p-4">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 mb-3">
         <div>
           <p className="text-sm font-semibold text-gray-700">Breakdown por Produto</p>
           <p className="text-[11px] text-gray-400">{totalVendas} vendas · {fmt.brl(totalFat)} faturado</p>
@@ -77,7 +79,7 @@ export default function UpsellChart({ productRows, range }) {
         <BarChart
           data={data}
           layout="vertical"
-          margin={{ top: 0, right: 48, left: 8, bottom: 0 }}
+          margin={{ top: 0, right: mobile ? 36 : 48, left: mobile ? 0 : 8, bottom: 0 }}
           barCategoryGap="30%"
           barGap={3}
         >
@@ -85,11 +87,11 @@ export default function UpsellChart({ productRows, range }) {
           <YAxis
             type="category"
             dataKey="name"
-            width={160}
+            width={mobile ? 104 : 160}
             tick={{ fontSize: 10, fill: '#6b7280' }}
             tickLine={false}
             axisLine={false}
-            tickFormatter={v => v.length > 22 ? v.slice(0, 21) + '…' : v}
+            tickFormatter={v => (n => v.length > n ? v.slice(0, n - 1) + '…' : v)(mobile ? 17 : 22)}
           />
           <Tooltip content={<CustomTooltip />} cursor={{ fill: '#f9fafb' }} />
           <Bar dataKey="pctVendas" name="% Vend. / Conv." radius={[0, 3, 3, 0]}>
@@ -106,17 +108,19 @@ export default function UpsellChart({ productRows, range }) {
       {/* Tabela resumo */}
       <div className="mt-3 border-t border-gray-100 pt-3 space-y-2">
         {data.map((p, i) => (
-          <div key={p.product} className="flex items-center gap-2 text-xs">
+          <div key={p.product} className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-0.5 text-xs">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{ backgroundColor: p.isFront ? COLORS[0] : COLORS[(i % (COLORS.length - 1)) + 1] }}
             />
-            <span className="flex-1 text-gray-700 truncate" title={p.product}>{p.product}</span>
+            <span className="flex-1 min-w-0 text-gray-700 truncate" title={p.product}>{p.product}</span>
             <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${p.isFront ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-100 text-gray-500'}`}>
               {p.isFront ? 'Front' : 'Up/Bump'}
             </span>
-            <span className="text-gray-500 w-16 text-right">{p.vendas} vend.</span>
-            <span className="font-semibold text-indigo-600 w-14 text-right">
+            {/* No celular os números vão pra linha de baixo do nome */}
+            <span className="basis-full h-0 sm:hidden" />
+            <span className="text-gray-500 ml-4 sm:ml-0 w-14 sm:w-16 text-right">{p.vendas} vend.</span>
+            <span className="font-semibold text-indigo-600 flex-1 sm:flex-none sm:w-14 text-right whitespace-nowrap sm:whitespace-normal">
               {p.isFront ? `${p.pctVendas.toFixed(1)}%` : `conv. ${p.pctVendas.toFixed(1)}%`}
             </span>
             <span className="text-gray-500 w-20 text-right">{fmt.brl(p.faturamento)}</span>

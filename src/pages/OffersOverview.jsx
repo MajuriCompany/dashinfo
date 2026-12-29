@@ -125,10 +125,12 @@ function OfferCard({ offer, rows, productRows, range, aliquota }) {
         )}
       </div>
       <div className="p-4 space-y-4">
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <KPICard label="Comissão"   value={fmt.brl(metrics.comissao)}      icon={DollarSign} />
           <KPICard label="Gasto"      value={fmt.brl(metrics.gasto)}         icon={ShoppingCart} />
-          <KPICard label="Lucro Líq." value={fmt.brl(metrics.lucro_liquido)} icon={TrendingUp} color={signal('lucro_liquido', metrics.lucro_liquido)} />
+          <div className="col-span-2 sm:col-span-1">
+            <KPICard label="Lucro Líq." value={fmt.brl(metrics.lucro_liquido)} icon={TrendingUp} color={signal('lucro_liquido', metrics.lucro_liquido)} />
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <KPICard label="ROI"                value={fmt.roi(metrics.roi)} color={signal('roi', metrics.roi)} />
@@ -259,7 +261,7 @@ export default function OffersOverview() {
       const getRateForDate = makeGetRate(rates, settings.usdRate)
       setUsdRate(getRateForDate(new Date().toISOString().split('T')[0]))
     })
-  }, [settings.usdRate])
+  }, [settings.usdRate, data]) // data: renova junto com os números
 
   const filteredData = useMemo(() => {
     const result = {}

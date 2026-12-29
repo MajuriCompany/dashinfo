@@ -12,9 +12,10 @@ import { getPresetRange, inRange } from '../utils/dateUtils'
 import { RefreshContext } from '../components/Layout'
 import KPICard from '../components/KPICard'
 import DateFilter from '../components/DateFilter'
-import ProfitLineChart from '../components/charts/ProfitLineChart'
-import ROIChart from '../components/charts/ROIChart'
+import SalesByHourChart from '../components/charts/SalesByHourChart'
 import UpsellChart from '../components/charts/UpsellChart'
+import OfferSummary from '../components/OfferSummary'
+import SalesList from '../components/SalesList'
 import { Spinner, NoApiKey, ErrorState, EmptyState } from '../components/LoadingState'
 
 const TODAY = new Date().toISOString().slice(0, 10)
@@ -269,11 +270,11 @@ export default function OfferDetail() {
     <div className="space-y-4">
       {/* Header */}
       <div className="flex items-center gap-3 flex-wrap">
-        <h2 className="text-lg font-bold text-gray-800">Detalhe por Oferta</h2>
+        <h2 className="hidden sm:block text-lg font-bold text-gray-800">Detalhe por Oferta</h2>
         <select
           value={selectedId}
           onChange={e => setSelectedId(e.target.value)}
-          className="border rounded px-3 py-1 text-sm"
+          className="border rounded px-3 py-2 sm:py-1 text-sm flex-1 sm:flex-none min-w-0 max-w-full"
         >
           {trackedOffers.map(o => (
             <option key={o.id} value={o.id}>
@@ -282,12 +283,12 @@ export default function OfferDetail() {
           ))}
         </select>
         {offer && (
-          <span className="inline-block w-3 h-3 rounded-full" style={{ backgroundColor: offer.color }} />
+          <span className="inline-block shrink-0 w-3 h-3 rounded-full" style={{ backgroundColor: offer.color }} />
         )}
-        <div className="ml-auto flex gap-2">
+        <div className="w-full sm:w-auto sm:ml-auto flex gap-2">
           <button
             onClick={() => setShowHistory(v => !v)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            className={`flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               showHistory
                 ? 'bg-amber-100 text-amber-700 border-amber-300'
                 : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200'
@@ -303,7 +304,7 @@ export default function OfferDetail() {
           </button>
           <button
             onClick={() => setCompareMode(v => !v)}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+            className={`flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-medium border transition-colors ${
               compareMode
                 ? 'bg-blue-100 text-blue-700 border-blue-300'
                 : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200'
@@ -473,8 +474,8 @@ export default function OfferDetail() {
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-start gap-2">
-                      <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap sm:flex-nowrap items-start gap-2">
+                      <div className="basis-full sm:basis-0 sm:flex-1 min-w-0">
                         <p className="text-xs font-semibold text-amber-700 mb-1">{fmtDateStr(entry.date)}</p>
                         <NoteText note={entry.note} />
                         {entry.snapshot && (
@@ -673,15 +674,8 @@ export default function OfferDetail() {
           <KPICard label="Vendas (front)" value={fmt.num(metrics.vendas_front)} icon={ShoppingCart} />
         </div>
 
-        {/* Margens agrupadas por base de cálculo */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
-            <p className="text-xs font-bold text-blue-600 uppercase tracking-wide mb-2">Base: Faturamento Bruto</p>
-            <div className="grid grid-cols-2 gap-2">
-              <KPICard label="Mg Bruta"   value={fmt.pct((m.margem_bruta || 0) * 100)} color={signal('margem_bruta', m.margem_bruta)} icon={Percent} />
-              <KPICard label="Mg Líquida" value={fmt.pct((m.margem_liq   || 0) * 100)} color={signal('margem_liq',   m.margem_liq)}   icon={Percent} />
-            </div>
-          </div>
+        {/* Margens sobre a comissão */}
+        <div className="mt-3">
           <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
             <p className="text-xs font-bold text-purple-600 uppercase tracking-wide mb-2">Base: Comissão</p>
             <div className="grid grid-cols-2 gap-2">
@@ -703,13 +697,16 @@ export default function OfferDetail() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <ProfitLineChart rows={rows} />
-        <ROIChart rows={rows} />
-      </div>
+      <SalesByHourChart productRows={productRows[selectedId]} range={range} />
 
       {(productRows[selectedId]?.length > 0) && (
         <UpsellChart productRows={productRows[selectedId]} range={range} />
+      )}
+
+      <OfferSummary rows={data[selectedId] || []} aliquota={settings.aliquota} />
+
+      {(productRows[selectedId]?.length > 0) && (
+        <SalesList productRows={productRows[selectedId]} range={range} />
       )}
 
       {rows.length === 0 ? <EmptyState /> : (
@@ -718,14 +715,14 @@ export default function OfferDetail() {
             <thead className="bg-gray-50 border-b">
               <tr>
                 {['Data','Gasto','CPC','CPC→IC%','CPI','Conv.%','Vendas (front)','AOV','Fat. Bruto','Comissão','CPA','ROI','Lucro Bruto','Lucro Líq.'].map(h => (
-                  <th key={h} className="text-right first:text-left px-3 py-2 text-gray-500 whitespace-nowrap min-w-[80px]">{h}</th>
+                  <th key={h} className="text-right first:text-left first:sticky first:left-0 first:bg-gray-50 px-3 py-2 text-gray-500 whitespace-nowrap min-w-[80px]">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={i} className={`border-b hover:bg-gray-50 ${r.lucro_bruto < 0 ? 'bg-red-50' : ''}`}>
-                  <td className="px-3 py-2 text-gray-600">{fmt.date(r.date)}</td>
+                  <td className={`sticky left-0 px-3 py-2 text-gray-600 ${r.lucro_bruto < 0 ? 'bg-red-50' : 'bg-white'}`}>{fmt.date(r.date)}</td>
                   <td className="px-3 py-2 text-right text-gray-700">{fmt.brl(r.gasto)}</td>
                   <td className="px-3 py-2 text-right text-gray-700">{fmt.brl(r.cpc)}</td>
                   <td className="px-3 py-2 text-right">
@@ -760,7 +757,7 @@ export default function OfferDetail() {
             </tbody>
             <tfoot className="bg-gray-100 font-semibold border-t">
               <tr>
-                <td className="px-3 py-2 text-gray-700">Total</td>
+                <td className="sticky left-0 bg-gray-100 px-3 py-2 text-gray-700">Total</td>
                 <td className="px-3 py-2 text-right">{fmt.brl(metrics.gasto)}</td>
                 <td className="px-3 py-2 text-right">{fmt.brl(metrics.cpc)}</td>
                 <td className="px-3 py-2 text-right">{fmt.pct(metrics.cpc_ic)}</td>

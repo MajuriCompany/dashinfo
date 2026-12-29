@@ -1,5 +1,6 @@
 import { parseDate, parseNum } from '../utils/dateUtils'
 import { RESULTADO_GERAL_ID } from '../config/defaultConfig'
+import { loadSheetCopies } from './dashDatabase'
 
 const BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 const cache = new Map()
@@ -20,10 +21,34 @@ function fetchWithTimeout(url, ms = 15000) {
   return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(id))
 }
 
-async function fetchRange(sheetId, range, apiKey, attempts = 3) {
+// 1º lugar onde o dash procura: a cópia no Supabase, baixada inteira de uma vez.
+// Se o banco falhar, ou não tiver aquela planilha, a leitura cai na planilha do Google.
+let copiesLoad = null
+function ensureCopies() {
+  if (!copiesLoad || Date.now() - copiesLoad.ts >= CACHE_TTL) {
+    const load = { ts: Date.now() }
+    load.promise = loadSheetCopies()
+      .then(copies => {
+        if (copiesLoad !== load) return copiesLoad?.promise // recarregou no meio: vale a mais nova
+        const ts = Date.now()
+        copies.forEach((data, key) => cache.set(key, { data, ts }))
+      })
+      .catch(e => console.warn('[BANCO] falhou, lendo das planilhas:', e.message))
+    copiesLoad = load
+  }
+  return copiesLoad.promise
+}
+
+export async function fetchRange(sheetId, range, apiKey, attempts = 3) {
+  if (!sheetId) return [] // oferta sem essa planilha cadastrada
   const key = `${sheetId}||${range}`
-  const cached = cache.get(key)
-  if (cached && Date.now() - cached.ts < CACHE_TTL) return cached.data
+  const fromCache = () => {
+    const hit = cache.get(key)
+    return hit && Date.now() - hit.ts < CACHE_TTL ? hit.data : null
+  }
+  if (!fromCache()) await ensureCopies()
+  const cached = fromCache()
+  if (cached) return cached
 
   // Only encode spaces — keep ' and ! literal (needed for Sheets range syntax)
   const encodedRange = range.replace(/ /g, '%20')
@@ -49,7 +74,7 @@ async function fetchRange(sheetId, range, apiKey, attempts = 3) {
   }
 }
 
-export function invalidateCache() { cache.clear() }
+export function invalidateCache() { cache.clear(); copiesLoad = null }
 
 export async function listSheetNames(sheetId, apiKey) {
   const url = `${BASE}/${sheetId}?key=${apiKey}&fields=sheets.properties.title`
@@ -196,6 +221,7 @@ export async function fetchBuyersDataByOffer(buyersApiKey, offers) {
   const iProd     = 3  // produto
   const iComissao = 5  // Valor comissão
   const iVal      = 6  // Valor Bruto Total
+  const iTime     = 7  // Horário (só vendas novas)
 
   // Mapa: nome_produto_normalizado → [{ offerId, isFront, lockedUntil }]
   // Um produto pode estar em mais de uma oferta (reaproveitado) — resolveOffer decide por data
@@ -219,7 +245,7 @@ export async function fetchBuyersDataByOffer(buyersApiKey, offers) {
   console.log('[COMPRADORES] produtos mapeados:', Object.keys(productMap))
 
   const byOffer  = {}
-  const rawRows  = {}   // { [offerId]: [{ date, product, comissao, faturamento, isFront }] }
+  const rawRows  = {}   // { [offerId]: [{ date, product, comissao, faturamento, isFront, time }] }
   const notFound = new Set()
 
   for (let i = 1; i < rows.length; i++) {
@@ -256,7 +282,7 @@ export async function fetchBuyersDataByOffer(buyersApiKey, offers) {
 
     // Linha bruta por produto (nova)
     if (!rawRows[offerId]) rawRows[offerId] = []
-    rawRows[offerId].push({ date, product: prodName, comissao: comissaoValor, faturamento: valor, isFront })
+    rawRows[offerId].push({ date, product: prodName, comissao: comissaoValor, faturamento: valor, isFront, time: String(row[iTime] || '').match(/\d{1,2}:\d{2}/)?.[0] || '' })
   }
 
   if (notFound.size) console.warn('[COMPRADORES] ⚠️ Produtos sem vínculo:', [...notFound])

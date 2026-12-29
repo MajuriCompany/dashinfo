@@ -1,9 +1,12 @@
 // ---------------------------------------------------------------------------
-// Cotação diária USD/BRL — AwesomeAPI (sem chave de API)
+// Cotação diária USD/BRL — dólar do Banco Central (PTAX), guardado no Supabase pelo robô, igual pra todos os aparelhos.
+// Reserva, se o banco falhar: AwesomeAPI (sem chave de API)
 // Cache em localStorage: { "2026-04-01": 5.20, ... }
 // Regra: gasto Meta do dia D usa o fechamento do dia D
 //        (para hoje sem fechamento, usa D-1 — closest anterior)
 // ---------------------------------------------------------------------------
+
+import { supabase } from './supabaseClient'
 
 const LS_KEY   = 'dash_usd_rates'
 const LS_FETCH = 'dash_usd_rates_fetched' // data da última busca (YYYY-MM-DD)
@@ -22,8 +25,28 @@ function saveCached(rates) {
   try { localStorage.setItem(LS_KEY, JSON.stringify(rates)) } catch {}
 }
 
-// Busca da API e mescla com cache. Só busca 1x por dia.
+// Histórico do banco. Substitui o guardado no aparelho, pra todos usarem a mesma cotação.
+async function fetchFromDatabase() {
+  const { data, error } = await supabase.from('dash_usd_rates').select('day, rate')
+    .order('day', { ascending: false }).abortSignal(AbortSignal.timeout(8000))
+  if (error) throw new Error(error.message)
+  if (!data.length) throw new Error('sem cotações no banco')
+  const rates = Object.fromEntries(data.map(r => [r.day, Number(r.rate)]))
+  saveCached(rates)
+  return rates
+}
+
 export async function fetchAndCacheRates() {
+  try {
+    return await fetchFromDatabase()
+  } catch (e) {
+    console.warn('[USD] banco falhou, buscando na AwesomeAPI:', e.message)
+    return fetchFromApi()
+  }
+}
+
+// Busca da API e mescla com cache. Só busca 1x por dia.
+async function fetchFromApi() {
   const lastFetch = localStorage.getItem(LS_FETCH)
   const todayStr  = today()
 
@@ -40,10 +63,11 @@ export async function fetchAndCacheRates() {
 
     const existing = loadCached()
 
-    for (const entry of json) {
-      // create_date: "2026-04-01 17:59:59"
-      const dateKey = String(entry.create_date || '').slice(0, 10)
-      if (!dateKey) continue
+    for (const entry of json.reverse()) { // da mais antiga pra mais nova: vale a última do dia
+      // Só o 1º item vem com create_date; a data de todos sai do timestamp (fuso de São Paulo)
+      const ts = Number(entry.timestamp)
+      if (!ts) continue
+      const dateKey = new Date(ts * 1000).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
       const rate = parseFloat(entry.bid)
       if (!isNaN(rate) && rate > 0) existing[dateKey] = rate
     }

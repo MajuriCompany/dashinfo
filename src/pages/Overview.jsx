@@ -63,7 +63,7 @@ export default function Overview({ testing = false }) {
       const todayKey = new Date().toISOString().split('T')[0]
       setTodayRate(getRateForDate(todayKey))
     })
-  }, [settings.usdRate])
+  }, [settings.usdRate, data]) // data: renova junto com os números
 
   useEffect(() => { setRefreshFn(() => refresh) }, [refresh, setRefreshFn])
 
@@ -202,7 +202,7 @@ export default function Overview({ testing = false }) {
     <div className="space-y-5">
 
       {/* ── Header ── */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-xl font-bold text-gray-900">{testing ? 'Ofertas em teste' : 'Visão Geral'}</h2>
           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
@@ -249,7 +249,7 @@ export default function Overview({ testing = false }) {
             </button>
 
             {dropOpen && (
-              <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 min-w-[200px] py-1">
+              <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1 max-h-[60vh] overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg z-50 min-w-[200px] py-1">
                 {/* Todas */}
                 <button
                   onClick={toggleAll}
@@ -284,7 +284,7 @@ export default function Overview({ testing = false }) {
           {/* ── Cotação USD ── */}
           <div
             className="flex items-center gap-1.5 text-xs bg-white border border-gray-200 rounded-lg px-3 py-1.5 shadow-sm"
-            title="Cotação automática do fechamento anterior (AwesomeAPI)"
+            title="Cotação automática do Banco Central"
           >
             <span className="text-gray-400">USD</span>
             <span className="font-bold text-gray-700">R$ {effectiveRate.toFixed(2)}</span>
@@ -296,24 +296,22 @@ export default function Overview({ testing = false }) {
       </div>
 
       {/* ── Filtro de período ── */}
-      <DateFilter onChange={setRange} />
+      <DateFilter onChange={setRange} initial={testing ? 'last_14' : 'mes_atual'} />
 
       {/* ── KPIs: inputs (compactos) ── */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-3 sm:gap-y-5">
         <KPICard label="Fat. Bruto" value={fmt.brl(metrics.faturamento)} icon={DollarSign} />
         <KPICard label="Comissão"   value={fmt.brl(metrics.comissao)}    icon={DollarSign} />
         <KPICard label="Gasto"      value={fmt.brl(metrics.gasto)}       icon={ShoppingCart} />
-      </div>
 
-      {/* ── KPIs: resultado (hero) ── */}
-      <div className="grid grid-cols-3 gap-3">
+        {/* ── KPIs: resultado (hero) ── */}
         <KPICard label="Lucro Bruto" value={fmt.brl(metrics.lucro_bruto)}   color={signal('lucro_bruto',   metrics.lucro_bruto)}   icon={TrendingUp} variant="hero" />
         <KPICard label="Lucro Líq."  value={fmt.brl(metrics.lucro_liquido)} color={signal('lucro_liquido', metrics.lucro_liquido)} icon={TrendingUp} variant="hero" />
         <KPICard label="ROI"         value={fmt.roi(metrics.roi)}           color={signal('roi', metrics.roi)} variant="hero" />
       </div>
 
       {/* ── Margens ── */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="bg-blue-50 border border-blue-100 rounded-lg px-4 py-2">
           <p className="text-[10px] font-bold text-blue-500 uppercase tracking-widest mb-2">Base: Faturamento Bruto</p>
           <div className="grid grid-cols-2 gap-2">
@@ -360,7 +358,7 @@ export default function Overview({ testing = false }) {
           <table className="w-full text-xs">
             <thead className="bg-gray-50 border-b border-gray-100">
               <tr>
-                <th className="text-left px-4 py-2.5 text-gray-400 font-medium">Data</th>
+                <th className="sticky left-0 bg-gray-50 text-left px-3 sm:px-4 py-2.5 text-gray-400 font-medium">Data</th>
                 {offersWithResults.map(o => (
                   <th key={o.id} className="text-right px-3 py-2.5 text-gray-400 font-medium min-w-[100px]">
                     <span className="inline-flex items-center gap-1">
@@ -380,7 +378,7 @@ export default function Overview({ testing = false }) {
             <tbody className="divide-y divide-gray-50">
               {dailyRows.map((row, i) => (
                 <tr key={i} className={`hover:bg-gray-50/80 transition-colors ${row.lucro_bruto < 0 ? 'bg-red-50/50' : ''}`}>
-                  <td className="px-4 py-2.5 text-gray-600 font-medium">{fmt.date(row.date)}</td>
+                  <td className={`sticky left-0 px-3 sm:px-4 py-2.5 text-gray-600 font-medium ${row.lucro_bruto < 0 ? 'bg-red-50' : 'bg-white'}`}>{fmt.date(row.date)}</td>
                   {offersWithResults.map(o => {
                     const v = row.offerLucros?.[o.id] || 0
                     return (
@@ -414,7 +412,7 @@ export default function Overview({ testing = false }) {
             </tbody>
             <tfoot className="bg-gray-50 border-t-2 border-gray-200 font-semibold">
               <tr>
-                <td className="px-4 py-3 text-gray-700">Total</td>
+                <td className="sticky left-0 bg-gray-50 px-3 sm:px-4 py-3 text-gray-700">Total</td>
                 {offersWithResults.map(o => {
                   const total = (filteredData[o.id] || []).reduce((s, r) => s + (r.lucro_bruto || 0), 0)
                   return <td key={o.id} className="px-3 py-3 text-right text-gray-700">{fmt.brl(total)}</td>

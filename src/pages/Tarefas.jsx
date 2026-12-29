@@ -91,7 +91,7 @@ function TaskModal({ initial, initialDate, taskTypes, onSave, onDelete, onClose 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div className={`relative bg-white rounded-xl shadow-xl p-5 space-y-4 z-10 max-h-[90vh] overflow-y-auto ${showNotes ? 'w-[32rem] max-w-[95vw]' : 'w-80'}`}>
+      <div className={`relative bg-white rounded-xl shadow-xl p-5 space-y-4 z-10 max-h-[90vh] overflow-y-auto ${showNotes ? 'w-[32rem] max-w-[95vw]' : 'w-80 max-w-[95vw]'}`}>
         <div className="flex items-center justify-between">
           <h3 className="font-semibold text-gray-800">{initial?.id ? 'Editar tarefa' : 'Nova tarefa'}</h3>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600"><X className="w-4 h-4" /></button>
@@ -263,14 +263,14 @@ function ObsCell({ obs, onSave }) {
       }}
       rows={2}
       placeholder="Observação da semana…"
-      className="w-44 shrink-0 text-xs text-gray-600 border border-blue-300 rounded-lg px-2 py-1 focus:outline-none resize-none leading-relaxed"
+      className="flex-1 min-w-[8rem] sm:flex-none sm:w-44 shrink-0 text-xs text-gray-600 border border-blue-300 rounded-lg px-2 py-1 focus:outline-none resize-none leading-relaxed"
     />
   )
 
   return (
     <button
       onClick={open}
-      className={`w-44 shrink-0 text-xs text-left px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors ${obs ? 'text-gray-500' : 'text-gray-300'}`}
+      className={`flex-1 min-w-[8rem] sm:flex-none sm:w-44 shrink-0 text-xs text-left px-2 py-1 rounded-lg hover:bg-gray-100 transition-colors ${obs ? 'text-gray-500' : 'text-gray-300'}`}
     >
       {obs
         ? <span className="line-clamp-2 leading-snug">{obs}</span>
@@ -437,7 +437,7 @@ function MonthlySummary({ summaries, updateSummary, summaryLabels, updateSummary
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
 
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-4 border-b border-gray-100">
         <div>
           <h2 className="font-semibold text-gray-800">Resumo Mensal</h2>
           <p className="text-xs text-gray-400 mt-0.5">Etiquetas e notas por semana</p>
@@ -473,7 +473,7 @@ function MonthlySummary({ summaries, updateSummary, summaryLabels, updateSummary
           return (
             <div
               key={wKey}
-              className={`flex items-center gap-4 pl-5 pr-6 py-3 border-l-[3px] transition-colors ${
+              className={`flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-2 pl-3 sm:pl-5 pr-3 sm:pr-6 py-3 border-l-[3px] transition-colors ${
                 isNow
                   ? 'border-l-blue-500 bg-blue-50/30'
                   : 'border-l-transparent hover:bg-gray-50/60'
@@ -507,7 +507,7 @@ function MonthlySummary({ summaries, updateSummary, summaryLabels, updateSummary
               </div>
 
               {/* Tags */}
-              <div className="flex-1 min-w-0 flex flex-wrap gap-1.5 items-center">
+              <div className="max-w-full sm:max-w-none sm:flex-1 min-w-0 flex flex-wrap gap-1.5 items-center">
                 {tags.map(tagId => {
                   const lbl = summaryLabels.find(l => l.id === tagId)
                   if (!lbl) return null
@@ -537,7 +537,7 @@ function MonthlySummary({ summaries, updateSummary, summaryLabels, updateSummary
                       setOpenDropdown(null)
                     } else {
                       const r = e.currentTarget.getBoundingClientRect()
-                      setOpenDropdown({ weekKey: wKey, top: r.bottom + 4, left: r.left })
+                      setOpenDropdown({ weekKey: wKey, top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 260)) })
                     }
                   }}
                   className="w-6 h-6 flex items-center justify-center rounded-full border border-dashed border-gray-300 text-gray-400 hover:border-blue-400 hover:text-blue-500 hover:bg-blue-50 transition-colors"
@@ -567,7 +567,7 @@ function MonthlySummary({ summaries, updateSummary, summaryLabels, updateSummary
 
       {/* Label editor */}
       {showEditor && (
-        <div className="px-6 py-4 border-t border-gray-100 bg-gray-50/60">
+        <div className="px-4 sm:px-6 py-4 border-t border-gray-100 bg-gray-50/60">
           <SummaryLabelEditor
             labels={summaryLabels}
             onUpdate={updateSummaryLabel}
@@ -596,6 +596,7 @@ export default function Tarefas() {
 
   const dragPreviewRef = useRef(null)
   const gridBodyRef    = useRef(null)
+  const gridScrollRef  = useRef(null)
 
   const today      = useMemo(() => new Date(), [])
   const weekStart  = useMemo(() => startOfISOWeek(addWeeks(today, weekOffset)), [today, weekOffset])
@@ -617,6 +618,13 @@ export default function Tarefas() {
     effectiveTasks.forEach(t => { if (t.dayIdx >= 0 && t.dayIdx < 7) byDay[t.dayIdx].push(t) })
     return byDay
   }, [effectiveTasks])
+
+  // Celular não mostra a semana inteira: abre com hoje já na tela
+  useEffect(() => {
+    const box = gridScrollRef.current, body = gridBodyRef.current
+    if (!box || !body || box.scrollWidth <= box.clientWidth) return
+    box.scrollLeft = weekOffset === 0 ? ((today.getDay() + 6) % 7) * (body.offsetWidth / 7) : 0
+  }, [weekOffset, today])
 
   useEffect(() => () => { document.body.style.cursor = ''; document.body.style.userSelect = '' }, [])
 
@@ -725,13 +733,13 @@ export default function Tarefas() {
 
       {/* Weekly Grid */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-        <div className="overflow-auto max-h-[560px]">
-          <div className="flex min-w-[640px]">
+        <div ref={gridScrollRef} className="overflow-auto max-h-[70vh] sm:max-h-[560px]">
+          <div className="flex min-w-[800px] sm:min-w-[640px]">
             {/* Time label column */}
-            <div className="w-16 shrink-0 flex flex-col">
+            <div className="w-12 sm:w-16 shrink-0 flex flex-col sticky left-0 z-30 bg-white">
               <div className="h-10 sticky top-0 bg-gray-50 z-20 border-b border-r border-gray-200 shrink-0" />
               {Array.from({ length: TOTAL_SLOTS }, (_, i) => (
-                <div key={i} style={{ height: SLOT_HEIGHT }} className="flex items-center justify-end pr-2 border-b border-r border-gray-100 shrink-0">
+                <div key={i} style={{ height: SLOT_HEIGHT }} className="flex items-center justify-end pr-1.5 sm:pr-2 border-b border-r border-gray-100 shrink-0">
                   <span className="text-[10px] text-gray-400 leading-none select-none tabular-nums">{slotToTime(i)}</span>
                 </div>
               ))}
@@ -777,7 +785,7 @@ export default function Tarefas() {
                               <button
                                 onMouseDown={e => e.stopPropagation()}
                                 onClick={e => { e.stopPropagation(); updateTask(task.id, { done: !task.done }) }}
-                                className={`shrink-0 w-4 h-4 rounded-full border border-white/60 flex items-center justify-center transition-colors mt-0.5 ${task.done ? 'bg-white/30' : 'hover:bg-white/20'}`}
+                                className={`relative shrink-0 w-5 h-5 sm:w-4 sm:h-4 before:absolute before:-inset-1 sm:before:hidden rounded-full border border-white/60 flex items-center justify-center transition-colors mt-0.5 ${task.done ? 'bg-white/30' : 'hover:bg-white/20'}`}
                               >
                                 {task.done && <Check className="w-2.5 h-2.5" />}
                               </button>

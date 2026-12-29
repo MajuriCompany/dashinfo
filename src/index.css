@@ -5,3 +5,12 @@
 body {
   @apply bg-gray-50 text-gray-900;
 }
+
+/* Linhas que rolam pro lado sem mostrar a barra */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* iPhone dá zoom sozinho ao tocar num campo com letra menor que 16px */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px !important; }
+}

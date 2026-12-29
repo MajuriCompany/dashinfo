@@ -14,8 +14,8 @@ const PRESETS = [
   { key: 'custom',     label: 'Personalizado' },
 ]
 
-export default function DateFilter({ value, onChange }) {
-  const [active, setActive]   = useState('last_14')
+export default function DateFilter({ onChange, initial = 'mes_atual' }) {
+  const [active, setActive]   = useState(initial) // tem que ser o mesmo período que a tela abre
   const [custom, setCustom]   = useState({ start: '', end: '' })
   const [showCustom, setShowCustom] = useState(false)
 
@@ -39,13 +39,15 @@ export default function DateFilter({ value, onChange }) {
   }
 
   return (
-    <div className="bg-white rounded-lg shadow-sm p-3 flex flex-wrap items-center gap-2">
-      <Calendar className="w-4 h-4 text-gray-400 shrink-0" />
+    <div className="bg-white rounded-lg shadow-sm p-3">
+      {/* No celular os períodos ficam numa linha só, que rola pro lado */}
+      <div className="flex sm:flex-wrap items-center gap-2 overflow-x-auto sm:overflow-visible -mx-3 px-3 sm:mx-0 sm:px-0 no-scrollbar">
+      <Calendar className="hidden sm:block w-4 h-4 text-gray-400 shrink-0" />
       {PRESETS.map(p => (
         <button
           key={p.key}
           onClick={() => selectPreset(p.key)}
-          className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
+          className={`shrink-0 px-3 py-2 sm:py-1 rounded-full text-xs font-medium transition-colors ${
             active === p.key
               ? 'bg-blue-600 text-white'
               : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
@@ -54,8 +56,9 @@ export default function DateFilter({ value, onChange }) {
           {p.label}
         </button>
       ))}
+      </div>
       {showCustom && (
-        <div className="flex items-center gap-2 mt-2 w-full">
+        <div className="flex flex-wrap items-center gap-2 mt-3 sm:mt-2">
           <input
             type="date"
             className="border rounded px-2 py-1 text-xs"

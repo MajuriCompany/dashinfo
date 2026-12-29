@@ -530,10 +530,10 @@ export default function Settings() {
         )}
 
         {[...activeOffers, ...pausedOffers].map(offer => (
-          <div key={offer.id} className="flex items-center justify-between py-2 border-b last:border-0">
-            <div className="flex items-center gap-2 min-w-0">
+          <div key={offer.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-0 py-3 sm:py-2 border-b last:border-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2 gap-y-1 min-w-0">
               <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: offer.color }} />
-              <div className="min-w-0">
+              <div className="min-w-0 max-w-[calc(100%-1.25rem)] sm:max-w-none break-words">
                 <span className="text-sm text-gray-800">{offer.name}</span>
                 {offer.frontProduct && (Array.isArray(offer.frontProduct) ? offer.frontProduct : [offer.frontProduct]).filter(Boolean).length > 0 && (
                   <span className="text-xs text-gray-400 ml-2 font-mono">
@@ -568,7 +568,7 @@ export default function Settings() {
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-4 sm:gap-2 shrink-0 self-end sm:self-auto">
               {locking?.id === offer.id ? (
                 <div className="flex items-center gap-1">
                   <span className="text-xs text-gray-500">Travar até</span>

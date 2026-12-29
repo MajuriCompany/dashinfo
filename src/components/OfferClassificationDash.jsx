@@ -133,7 +133,7 @@ export default function OfferClassificationDash() {
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-gray-100 flex-wrap">
+      <div className="flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-gray-100 flex-wrap">
         <div>
           <h2 className="font-semibold text-gray-800 flex items-center gap-2">
             <PieIcon className="w-4 h-4 text-gray-500" />
@@ -158,7 +158,7 @@ export default function OfferClassificationDash() {
               </button>
             ))}
             {period === 'custom' && (
-              <div className="flex items-center gap-1.5 text-xs text-gray-500 ml-1">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500 ml-1">
                 <span>De</span>
                 <input type="date" value={customFrom} max={customTo || undefined}
                   onChange={e => setCustomFrom(e.target.value)}
@@ -172,7 +172,7 @@ export default function OfferClassificationDash() {
           </div>
         </div>
         {(semTipo > 0 || semResultado > 0 || (start && semData > 0)) && (
-          <p className="text-[11px] text-amber-600 text-right max-w-[220px]">
+          <p className="text-[11px] text-amber-600 sm:text-right sm:max-w-[220px]">
             {semTipo > 0 && <span className="block">{semTipo} sem tipo</span>}
             {semResultado > 0 && <span className="block">{semResultado} sem resultado</span>}
             {start && semData > 0 && (
@@ -182,7 +182,7 @@ export default function OfferClassificationDash() {
         )}
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 p-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 p-4 sm:p-6">
         {/* Por tipo */}
         <div>
           <p className="text-sm font-semibold text-gray-700 mb-1">Ofertas por tipo</p>

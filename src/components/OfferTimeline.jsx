@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GitCommitVertical } from 'lucide-react'
 import { useAppConfig } from '../hooks/useAppConfig'
 import { useManualEntries } from '../hooks/useManualEntries'
-import { parseMetaRows } from '../services/sheetsService'
+import { fetchRange, parseMetaRows } from '../services/sheetsService'
 import { TIPO_OPTIONS } from '../config/offerClassification'
 
 // Ofertas que já rodavam quando o dash começou — data confirmada (1º gasto na planilha geral)
@@ -36,14 +36,8 @@ function saveCache(c) {
 // Identifica a configuração de planilha — se mudar, recalcula
 const sheetSig = o => [o.metaSheetId, o.metaTab, o.oldMetaSheetId, o.oldMetaTab, o.metaCampaignFilter].join('|')
 
-// Busca própria (não usa o cache/invalidação do sheetsService pra não interferir nas outras telas)
-async function fetchMetaRows(sheetId, tab, apiKey, campaignFilter) {
-  const range = `${tab}!A:Z`.replace(/ /g, '%20')
-  const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}?key=${apiKey}`)
-  if (!res.ok) throw new Error(`Sheets ${res.status}`)
-  const json = await res.json()
-  return parseMetaRows(json.values || [], campaignFilter)
-}
+const fetchMetaRows = async (sheetId, tab, apiKey, campaignFilter) =>
+  parseMetaRows(await fetchRange(sheetId, `${tab}!A:Z`, apiKey), campaignFilter)
 
 // 1º dia com gasto na planilha da Meta (nova + antiga). null = sem gasto ainda
 async function firstSpendDay(o, apiKey) {
@@ -162,7 +156,7 @@ export default function OfferTimeline() {
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-      <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-gray-100 flex-wrap">
+      <div className="flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-gray-100 flex-wrap">
         <div>
           <h2 className="font-semibold text-gray-800 flex items-center gap-2">
             <GitCommitVertical className="w-4 h-4 text-gray-500" />
@@ -182,7 +176,7 @@ export default function OfferTimeline() {
       <PeriodSummary items={items} />
 
       {/* Calendário: um mês do lado do outro, ofertas empilhadas dentro do mês */}
-      <div className="p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+      <div className="p-3 sm:p-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
         {months.map(m => <MonthCard key={m.key} title={m.month} subtitle={m.year} items={m.items} />)}
         {noDate.length > 0 && <MonthCard title="Sem data" subtitle="sem gasto nem data de início" items={noDate} />}
       </div>
@@ -278,7 +272,7 @@ function PeriodSummary({ items }) {
   })
 
   return (
-    <div className="px-6 pt-4">
+    <div className="px-3 sm:px-6 pt-4">
       <div className="rounded-lg border border-gray-200 overflow-hidden">
         <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-3 bg-gray-50 border-b border-gray-100">
           <p className="text-sm font-semibold text-gray-800">
@@ -308,24 +302,24 @@ function PeriodSummary({ items }) {
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-6 p-4">
             {/* Por tipo */}
             <div className="overflow-x-auto">
-              <table className="w-full max-w-2xl text-xs">
+              <table className="w-full max-w-2xl text-[11px] sm:text-xs">
                 <thead>
                   <tr className="text-gray-400">
                     <th className="text-left font-semibold pb-2">Tipo</th>
-                    <th className="text-right font-semibold pb-2 px-2">Ofertas</th>
+                    <th className="text-right align-bottom font-semibold pb-2 px-1 sm:px-2">Ofertas</th>
                     {RES_ORDEM.map(v => (
-                      <th key={v} className="text-right font-semibold pb-2 px-2 whitespace-nowrap" style={{ color: RES_INFO[v].color }}>{RES_INFO[v].short}</th>
+                      <th key={v} className="text-right align-bottom font-semibold pb-2 px-1 sm:px-2 sm:whitespace-nowrap" style={{ color: RES_INFO[v].color }}>{RES_INFO[v].short}</th>
                     ))}
-                    <th className="text-right font-semibold pb-2 pl-2 whitespace-nowrap">sem resultado</th>
+                    <th className="text-right align-bottom font-semibold pb-2 pl-1 sm:pl-2 sm:whitespace-nowrap">sem resultado</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
                   {linhas.map(s => (
                     <tr key={s.t.value}>
                       <td className="py-1.5 text-gray-800 font-medium">{s.t.label}</td>
-                      <td className="py-1.5 px-2 text-right tabular-nums font-semibold text-gray-800">{s.n}</td>
+                      <td className="py-1.5 px-1 sm:px-2 text-right tabular-nums font-semibold text-gray-800">{s.n}</td>
                       {RES_ORDEM.map(v => (
-                        <td key={v} className="py-1.5 px-2 text-right tabular-nums" style={{ color: s.res[v] ? RES_INFO[v].color : '#d1d5db' }}>
+                        <td key={v} className="py-1.5 px-1 sm:px-2 text-right tabular-nums" style={{ color: s.res[v] ? RES_INFO[v].color : '#d1d5db' }}>
                           {s.res[v] || '–'}
                         </td>
                       ))}
