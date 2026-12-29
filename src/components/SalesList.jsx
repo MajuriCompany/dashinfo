@@ -7,6 +7,7 @@ const PAGE = 20
 // Vendas da oferta no período, uma por linha, da mais recente pra mais antiga
 export default function SalesList({ productRows, range }) {
   const [limit, setLimit] = useState(PAGE)
+  const [open, setOpen]   = useState(false)
   useEffect(() => { setLimit(PAGE) }, [productRows, range])
 
   const sales = useMemo(() =>
@@ -19,11 +20,11 @@ export default function SalesList({ productRows, range }) {
 
   return (
     <div className="bg-white rounded-lg shadow-sm">
-      <div className="px-4 pt-4 pb-2">
-        <h3 className="text-sm font-semibold text-gray-700">Vendas do período ({fmt.num(sales.length)})</h3>
-        <p className="text-xs text-gray-400">Horário de São Paulo. Vendas antigas não têm horário.</p>
-      </div>
-      <div className="overflow-x-auto">
+      <button onClick={() => setOpen(o => !o)} aria-expanded={open} className="w-full px-4 py-3 flex items-center justify-between text-left">
+        <span className="text-sm font-semibold text-gray-700">Lista de vendas do período ({fmt.num(sales.length)})</span>
+        <span className="text-xs font-medium text-blue-600">{open ? 'Fechar' : 'Ver lista'}</span>
+      </button>
+      {open && <div className="overflow-x-auto">
         <table className="w-full text-[11px] sm:text-xs">
           <thead className="bg-gray-50 border-b">
             <tr>
@@ -43,8 +44,8 @@ export default function SalesList({ productRows, range }) {
             ))}
           </tbody>
         </table>
-      </div>
-      {sales.length > limit && (
+      </div>}
+      {open && sales.length > limit && (
         <button onClick={() => setLimit(l => l + 50)} className="w-full py-2.5 text-xs font-medium text-blue-600 hover:bg-gray-50">
           Ver mais ({fmt.num(sales.length - limit)})
         </button>
